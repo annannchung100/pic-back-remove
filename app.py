@@ -111,15 +111,30 @@ def remove_background():
     file = request.files['image']
     input_image = Image.open(file.stream)
     
-    # 執行去背
-    output_image = remove(input_image)
+    # 【防護一】如果圖片寬度大於 1200 像素，自動等比例縮小，防止 Render 記憶體爆掉
+    max_size = 1200
+    if input_image.width > max_size or input_image.height > max_size:
+        input_image.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
     
-    # 將結果存入記憶體中並回傳
-    img_io = io.BytesIO()
-    output_image.save(img_io, 'PNG')
-    img_io.seek(0)
-    
-    return send_file(img_io, mimetype='image/png')
+    # 如果圖片包含透明通道(RGBA)，轉換為 RGB 確保相容性
+    if input_image.mode == 'RGBA':
+        input_image = input_image.convert('RGB')
+        
+    try:
+        from rembg import new_session
+        # 【防護二】指定使用 'u2netp' 模型（這是一個極輕量化的模型，體育只有 4MB，下載極快且省記憶體）
+        session = new_session("u2netp")
+        output_image = remove(input_image, session=session)
+        
+        # 將結果存入記憶體中並回傳
+        img_io = io.BytesIO()
+        output_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        return send_file(img_io, mimetype='image/png')
+        
+    except Exception as e:
+        print(f"去背發生錯誤詳細紀錄: {str(e)}")
+        return f"後端處理失敗: {str(e)}", 500
 
 if __name__ == '__main__':
     import os
